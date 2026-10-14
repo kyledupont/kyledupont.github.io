@@ -63,15 +63,21 @@
   .nav-cta:hover { color: var(--lime-ink); opacity: .9; }
 
   /* ---------------------------------------------------------------- hero */
-  .hero { position: relative; padding: 88px 0 64px; overflow: hidden; }
-  .orb { position: absolute; border-radius: 50%; filter: blur(90px); opacity: 0.35; z-index: 0; pointer-events: none; }
-  .orb-a { width: 480px; height: 480px; background: radial-gradient(circle, var(--lime), transparent 70%); top: -220px; left: 8%; animation: drift-a 26s ease-in-out infinite; }
-  .orb-b { width: 420px; height: 420px; background: radial-gradient(circle, var(--violet), transparent 70%); top: -160px; right: 4%; opacity: .28; animation: drift-b 32s ease-in-out infinite; }
-  @keyframes drift-a { 0%,100% { transform: translate(0,0); } 50% { transform: translate(40px, 30px); } }
-  @keyframes drift-b { 0%,100% { transform: translate(0,0); } 50% { transform: translate(-30px, 40px); } }
-  @media (prefers-reduced-motion: reduce) { .orb-a, .orb-b { animation: none; } }
+  .hero { position: relative; padding: 88px 0 64px; overflow: hidden; isolation: isolate; }
+  /* background: drifting network graph (canvas, drawn by script) fading out above a horizon arc */
+  .hero::before, .hero::after { content: ""; position: absolute; pointer-events: none; }
+  .hero::before {
+    z-index: 0; left: 50%; top: 640px; width: 2400px; height: 2400px; transform: translateX(-50%);
+    border-radius: 50%; background: var(--void);
+    box-shadow: 0 -1px 0 rgba(255,255,255,.35), 0 -40px 120px -20px rgba(99,102,241,.45), 0 -10px 60px -10px rgba(2,184,204,.35);
+  }
+  .hero::after { z-index: -2; inset: 0; background: radial-gradient(50% 40% at 50% 100%, rgba(99,102,241,.18), transparent 70%); }
+  .hero-net {
+    position: absolute; inset: 0; z-index: 0; pointer-events: none;
+    -webkit-mask-image: linear-gradient(to bottom, #000 40%, transparent 72%); mask-image: linear-gradient(to bottom, #000 40%, transparent 72%);
+  }
 
-  .hero-inner { position: relative; z-index: 1; text-align: center; }
+  .hero-inner { position: relative; z-index: 2; text-align: center; }
   h1.headline { font-size: clamp(34px, 5vw, 58px); line-height: 1.05; margin: 0 auto 20px; max-width: 19ch; }
   h1.headline .accent { background: linear-gradient(100deg, var(--lime), #f5ff8a 60%, var(--lime)); -webkit-background-clip: text; background-clip: text; color: transparent; }
   .hero-lede { color: var(--fog); font-size: 19px; max-width: 54ch; margin: 0 auto 36px; }
@@ -227,8 +233,7 @@
 </header>
 
 <section class="hero">
-  <div class="orb orb-a" aria-hidden="true"></div>
-  <div class="orb orb-b" aria-hidden="true"></div>
+  <canvas class="hero-net" aria-hidden="true"></canvas>
   <div class="wrap hero-inner">
     <h1 class="headline">Forward-deployed engineering for <span class="accent">complex enterprise systems.</span></h1>
     <p class="hero-lede">Kyle Dupont, Senior Technical Solutions Engineer. 13+ years running identity, endpoint, SaaS, and AI-enabled platforms at enterprise scale — paired with a self-hosted infrastructure lab pushing deeper into Kubernetes, Terraform, Ansible, and agentic AI/MCP tooling, documented in the open.</p>
@@ -529,6 +534,70 @@
       });
     }, { threshold: 0.12 });
     els.forEach(function (e) { io.observe(e); });
+  })();
+
+  // hero network graph: drifting nodes, links between close neighbors, lime "hub" nodes
+  (function () {
+    var hero = document.querySelector('.hero');
+    var canvas = hero && hero.querySelector('.hero-net');
+    if (!canvas || !canvas.getContext) return;
+    var ctx = canvas.getContext('2d');
+    var still = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    var LINK = 15000; // squared px distance under which two nodes get a link
+    var W = 0, H = 0, nodes = [], raf = 0;
+
+    function size() {
+      var dpr = window.devicePixelRatio || 1;
+      W = hero.clientWidth; H = hero.clientHeight;
+      canvas.width = W * dpr; canvas.height = H * dpr;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      var n = Math.round(W * H / 16000);
+      nodes = [];
+      for (var i = 0; i < n; i++) {
+        nodes.push({ x: Math.random() * W, y: Math.random() * H, vx: (Math.random() - .5) * .18, vy: (Math.random() - .5) * .18, hub: i % 14 === 0 });
+      }
+      if (still) draw();
+    }
+
+    function draw() {
+      ctx.clearRect(0, 0, W, H);
+      for (var i = 0; i < nodes.length; i++) {
+        var a = nodes[i];
+        if (!still) {
+          a.x += a.vx; a.y += a.vy;
+          if (a.x < 0 || a.x > W) a.vx *= -1;
+          if (a.y < 0 || a.y > H) a.vy *= -1;
+        }
+        for (var j = i + 1; j < nodes.length; j++) {
+          var b = nodes[j], dx = a.x - b.x, dy = a.y - b.y, d = dx * dx + dy * dy;
+          if (d < LINK) {
+            var o = 1 - d / LINK;
+            ctx.strokeStyle = (a.hub || b.hub) ? 'rgba(228,242,34,' + o * .35 + ')' : 'rgba(208,214,224,' + o * .14 + ')';
+            ctx.lineWidth = 1;
+            ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+          }
+        }
+        ctx.fillStyle = a.hub ? 'rgba(228,242,34,.9)' : 'rgba(208,214,224,.45)';
+        ctx.beginPath(); ctx.arc(a.x, a.y, a.hub ? 2.2 : 1.3, 0, 7); ctx.fill();
+      }
+    }
+
+    function frame() { draw(); raf = requestAnimationFrame(frame); }
+    function start() { if (!raf) raf = requestAnimationFrame(frame); }
+    function stop() { cancelAnimationFrame(raf); raf = 0; }
+
+    size();
+    if ('ResizeObserver' in window) new ResizeObserver(size).observe(hero);
+    else window.addEventListener('resize', size);
+    if (still) return;
+    // only animate while the hero is on screen
+    if ('IntersectionObserver' in window) {
+      new IntersectionObserver(function (entries) {
+        if (entries[0].isIntersecting) start(); else stop();
+      }).observe(hero);
+    } else {
+      start();
+    }
   })();
 </script>
 
