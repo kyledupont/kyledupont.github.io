@@ -67,7 +67,7 @@
   /* background: drifting network graph (canvas, drawn by script) fading out above a horizon arc */
   .hero::before, .hero::after { content: ""; position: absolute; pointer-events: none; }
   .hero::before {
-    z-index: 0; left: 50%; top: 640px; width: 2400px; height: 2400px; transform: translateX(-50%);
+    z-index: 1; left: 50%; top: 640px; /* above .hero-net so the solid planet hides the graph; its translucent glow still lets it through */ width: 2400px; height: 2400px; transform: translateX(-50%);
     border-radius: 50%; background: var(--void);
     box-shadow: 0 -1px 0 rgba(255,255,255,.35), 0 -40px 120px -20px rgba(99,102,241,.45), 0 -10px 60px -10px rgba(2,184,204,.35);
   }
@@ -140,7 +140,10 @@
 
   /* gantt panel */
   .gantt { padding: 22px 20px 24px; }
-  .gantt-axis { display: flex; justify-content: space-between; font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--ash); margin-bottom: 14px; padding: 0 2px; }
+  .gantt-axis { position: relative; height: 14px; font-family: 'JetBrains Mono', monospace; font-size: 10px; color: var(--ash); margin-bottom: 14px; }
+  /* axis domain is Jan 2010 to Jan 2027 (17 yrs), the same scale as the bars' left/width percentages */
+  .gantt-axis span { position: absolute; top: 0; transform: translateX(-50%); }
+  .gantt-axis span:first-child { transform: none; }
   .gantt-rows { display: flex; flex-direction: column; gap: 14px; }
   .gantt-row { display: flex; flex-direction: column; gap: 5px; }
   .gantt-row .row-label { font-size: 12px; color: var(--fog); font-family: 'JetBrains Mono', monospace; }
@@ -394,7 +397,7 @@
         <span class="chrome-title mono">career-timeline</span>
       </div>
       <div class="gantt">
-        <div class="gantt-axis"><span>2010</span><span>2013</span><span>2016</span><span>2019</span><span>2022</span><span>2026</span></div>
+        <div class="gantt-axis"><span style="left:0%">2010</span><span style="left:17.65%">2013</span><span style="left:35.29%">2016</span><span style="left:52.94%">2019</span><span style="left:70.59%">2022</span><span style="left:88.24%">2025</span></div>
         <div class="gantt-rows">
           <div class="gantt-row">
             <span class="row-label">Dow Corning — <b>Global Helpdesk Technician</b></span>
@@ -414,7 +417,7 @@
           </div>
           <div class="gantt-row">
             <span class="row-label">PGA TOUR — <b>Sr. Technical Solutions Engineer</b></span>
-            <div class="gantt-track"><div class="gantt-bar tier3 current" style="left:88.7%; width:8.8%"></div></div>
+            <div class="gantt-track"><div class="gantt-bar tier3 current" data-start="2025-02" style="left:88.7%; width:10.3%"></div></div>
           </div>
         </div>
       </div>
@@ -534,6 +537,18 @@
       });
     }, { threshold: 0.12 });
     els.forEach(function (e) { io.observe(e); });
+  })();
+
+  // career timeline: stretch the current-role bar to today (axis runs Jan 2010 to Jan 2027)
+  (function () {
+    var bar = document.querySelector('.gantt-bar.current[data-start]');
+    if (!bar) return;
+    var START = 2010, SPAN = 17;
+    var p = bar.getAttribute('data-start').split('-');
+    var from = +p[0] + (p[1] - 1) / 12;
+    var now = new Date(), to = now.getFullYear() + now.getMonth() / 12;
+    var left = (from - START) / SPAN * 100;
+    bar.style.width = Math.min((to - from) / SPAN * 100, 100 - left).toFixed(1) + '%';
   })();
 
   // hero network graph: drifting nodes, links between close neighbors, lime "hub" nodes
